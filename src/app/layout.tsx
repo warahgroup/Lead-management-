@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Shop WhatsApp Assistant",
-  description: "Answers your customers on WhatsApp from your shop's own information.",
+  title: "Shop Leads Assistant",
+  description: "Answers your customers on WhatsApp and Instagram, and turns every enquiry into a lead you can follow up.",
   robots: { index: false, follow: false },
 };
 

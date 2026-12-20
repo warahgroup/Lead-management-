@@ -8,7 +8,7 @@ import { igCtx, rememberIgSend } from "../channels";
 import { getDb } from "../db";
 import { leadTurn, type LeadTurnInput } from "../leads/engine";
 import { findOpenLead, getLead } from "../leads/repo";
-import { extractByRules } from "../leads/qualify";
+import { looksLikeAnswer } from "../leads/qualify";
 import { planFollowUps } from "../leads/followups";
 import { botHonestyLine, humanLine, instagramMediaLine, notInterestedLine } from "../leads/lines";
 import { closedSince, isOpen, istDate } from "../hours";
@@ -459,19 +459,7 @@ function sumUsage(a: LlmUsage | null | undefined, b: LlmUsage | null | undefined
 async function answersLeadQuestion(shop: Shop, customer: Customer, text: string, now: Date): Promise<boolean> {
   if (!shop.lead_settings.enabled) return false;
   const lead = await findOpenLead(customer.id);
-  const asked = lead?.state.lastAsked;
-  if (!lead || !asked) return false;
-  const ex = extractByRules(text, lead.state, shop.lead_settings, now);
-  const filled =
-    (asked === "event_type" && ex.eventType) ||
-    (asked === "event_date" && ex.eventDate) ||
-    (asked === "decide_by" && (ex.decideBy || ex.eventDate)) ||
-    (asked === "place" && ex.place) ||
-    (asked === "package" && (ex.package || ex.budget)) ||
-    (asked === "name" && ex.name);
-  if (filled) return true;
-  // Short replies with no question in them are answers too (the AI reads them when set).
-  return !/[?]/.test(text) && text.split(/\s+/).length <= 4 && !/\b(price|rate|evlo|photo|sample|brochure|address|timing)/i.test(text);
+  return lead ? looksLikeAnswer(text, lead.state, shop.lead_settings, now) : false;
 }
 
 /** A message that got no lead questions still counts as the customer being active. */

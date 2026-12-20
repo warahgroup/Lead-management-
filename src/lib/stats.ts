@@ -77,3 +77,29 @@ export async function openAlerts(shopId?: string): Promise<AdminAlert[]> {
   );
   return r.rows;
 }
+
+/** Counts per shop and kind from shop_events since a moment (opt-outs, "not now", templates...). */
+export async function eventCounts(since: Date): Promise<Map<string, Record<string, number>>> {
+  const db = await getDb();
+  const r = await db.query<{ shop_id: string; kind: string; n: number }>(
+    "select shop_id, kind, count(*)::int as n from shop_events where created_at >= $1 group by shop_id, kind",
+    [since],
+  );
+  const out = new Map<string, Record<string, number>>();
+  for (const row of r.rows) {
+    const m = out.get(row.shop_id) ?? {};
+    m[row.kind] = row.n;
+    out.set(row.shop_id, m);
+  }
+  return out;
+}
+
+/** Open lead counts per shop. */
+export async function leadCounts(): Promise<Map<string, { open: number; hot: number }>> {
+  const db = await getDb();
+  const r = await db.query<{ shop_id: string; open: number; hot: number }>(
+    `select shop_id, count(*)::int as open, count(*) filter (where temperature = 'hot')::int as hot
+     from leads where stage in ('new', 'qualified', 'quoted') group by shop_id`,
+  );
+  return new Map(r.rows.map((x) => [x.shop_id, { open: x.open, hot: x.hot }]));
+}

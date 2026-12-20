@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { logout } from "../api";
 
-export function AdminNav({ active }: { active: "shops" | "statements" | "settings" }) {
+export function AdminNav({ active }: { active: "shops" | "health" | "statements" | "settings" }) {
   const items = [
     { id: "shops", href: "/admin", label: "Shops" },
+    { id: "health", href: "/admin/health", label: "Health" },
     { id: "statements", href: "/admin/statements", label: "Statements" },
     { id: "settings", href: "/admin/settings", label: "Settings" },
   ] as const;

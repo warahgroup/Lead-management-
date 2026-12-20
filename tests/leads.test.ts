@@ -493,3 +493,17 @@ describe("webhook parsing", () => {
     expect(p.echoes[0]).toMatchObject({ to: "igs-1", mid: "m2", byApp: false });
   });
 });
+
+describe("service area", () => {
+  it("keeps the town with the hall name and doesn't punish a hall without a town", () => {
+    const st = normalizeLeadSettings({ serviceArea: ["Thanjavur", "Trichy"] });
+    const ex = extractByRules("Sri Kalyana Mahal, Thanjavur", { ...emptyLead(), lastAsked: "place" }, st, NOW);
+    expect(ex.place).toBe("Sri Kalyana Mahal, Thanjavur");
+    const inArea = scoreLead({ ...emptyLead(), details: { place: ex.place } }, st, NOW);
+    expect(inArea.reasons.map((r) => r.key)).toContain("inArea");
+    const hallOnly = scoreLead({ ...emptyLead(), details: { place: "Sri Kalyana Mahal" } }, st, NOW);
+    expect(hallOnly.reasons).toHaveLength(0);
+    const chennai = scoreLead({ ...emptyLead(), details: { place: "Chennai" } }, st, NOW);
+    expect(chennai.reasons.map((r) => r.key)).toContain("outsideArea");
+  });
+});

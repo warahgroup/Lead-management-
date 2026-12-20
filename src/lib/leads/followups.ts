@@ -333,8 +333,8 @@ async function afterSent(shop: Shop, lead: Lead, now: Date, template: boolean): 
 
 export async function shopFollowUps(shopId: string, now: Date): Promise<(FollowUp & { lead_name: string | null })[]> {
   const db = await getDb();
-  const r = await db.query<FollowUp & { details_enc: string | null }>(
-    `select f.*, l.details_enc from follow_ups f join leads l on l.id = f.lead_id
+  const r = await db.query<FollowUp & { details_enc: string | null; wa_number: string }>(
+    `select f.*, l.details_enc, c.wa_number from follow_ups f join leads l on l.id = f.lead_id join customers c on c.id = l.customer_id
      where f.shop_id = $1 and (f.status = 'planned' or (f.status in ('sent', 'done', 'failed', 'skipped', 'expired') and f.created_at > $2))
      order by case f.status when 'planned' then 0 else 1 end, f.due_at
      limit 300`,
@@ -351,8 +351,9 @@ export async function shopFollowUps(shopId: string, now: Date): Promise<(FollowU
         name = null;
       }
     }
-    const { details_enc: _drop, ...rest } = row;
+    const { details_enc: _drop, wa_number: contact, ...rest } = row;
     void _drop;
+    if (!name) name = contact.startsWith("ig:") ? "Instagram customer" : contact.startsWith("91") && contact.length === 12 ? `+91 ${contact.slice(2, 7)} ${contact.slice(7)}` : `+${contact}`;
     return { ...rest, lead_name: name };
   });
 }

@@ -9,7 +9,7 @@ import { costUsd } from "@/lib/llm";
 import { istDate } from "@/lib/hours";
 import { LIMITS } from "@/lib/config";
 import { computeTurn } from "@/lib/leads/engine";
-import { emptyLead, type LeadState } from "@/lib/leads/qualify";
+import { emptyLead, looksLikeAnswer, type LeadState } from "@/lib/leads/qualify";
 import { isBotQuestion, isNotInterested, wantsHuman } from "@/lib/bot/intents";
 import { botHonestyLine, humanLine, notInterestedLine, noticeLine } from "@/lib/leads/lines";
 
@@ -86,7 +86,10 @@ export async function POST(req: NextRequest) {
     let usage = null as Awaited<ReturnType<typeof planReply>>["usage"] | null;
     let nextMemory = memory;
     const human = wantsHuman(body.message);
-    if (human) {
+    const answering = shop.lead_settings.enabled && !human && looksLikeAnswer(body.message, prevLead, shop.lead_settings, now);
+    if (answering) {
+      // An answer to the bot's own question: the lead flow below replies.
+    } else if (human) {
       messages.push({ type: "text", text: humanLine(lang) });
       handoff = true;
     } else {
@@ -122,6 +125,15 @@ export async function POST(req: NextRequest) {
       if (r.usage) usage = usage ? { ...usage, inputTokens: usage.inputTokens + r.usage.inputTokens, outputTokens: usage.outputTokens + r.usage.outputTokens } : r.usage;
       if (r.turn.becameHot) messages.push({ type: "text", text: "(On WhatsApp you'd get a Hot lead alert now.)" });
       if (r.turn.rush) messages.push({ type: "text", text: "(Short-notice date: you'd get an urgent alert.)" });
+    }
+
+    if (answering && messages.every((m) => m.type === "text" && m.text.startsWith("("))) {
+      // Nothing the lead flow could use: answer it like any other message.
+      const plan = await planReply(shop, memory, body.message, lang);
+      messages.unshift(...plan.texts.map((t) => ({ type: "text" as const, text: t })));
+      if (!usage) usage = plan.usage ?? null;
+      handoff = Boolean(plan.handoff);
+      nextMemory = plan.memory;
     }
 
     if (usage) {

@@ -24,6 +24,13 @@ export interface AdminShopDetail {
   messagingLimit: string | null;
   createdAt: string;
   connectedAt: string | null;
+  category: string;
+  igUsername: string | null;
+  igConnected: boolean;
+  followUpsPaused: { until: string; reason: string } | null;
+  templateQuality: Record<string, string>;
+  openLeads: number;
+  hotLeads: number;
 }
 
 interface SimMsg {
@@ -109,6 +116,24 @@ export function AdminShop({ shop, usage, demo }: { shop: AdminShopDetail; usage:
           <span className="spacer" />
           <button className="btn danger small" disabled={busy} onClick={remove}>Delete shop</button>
         </div>
+        <p className="small" style={{ marginTop: 12, marginBottom: 0 }}>
+          Sells: <b>{s.category || "not given"}</b>
+          {" · "}Instagram: {s.igConnected ? <b>{s.igUsername ? `@${s.igUsername}` : "connected"}</b> : "not connected"}
+          {" · "}Open leads: <b>{s.openLeads}</b> ({s.hotLeads} hot)
+        </p>
+        {Object.keys(s.templateQuality).length > 0 && (
+          <p className="small muted" style={{ marginBottom: 0 }}>
+            Follow-up templates: {Object.entries(s.templateQuality).map(([n, q]) => `${n} ${q}`).join(", ")}
+          </p>
+        )}
+        {s.followUpsPaused && (
+          <div className="notice warn" style={{ marginTop: 12, marginBottom: 0 }}>
+            Follow-ups paused until {new Date(s.followUpsPaused.until).toLocaleString("en-IN")} ({s.followUpsPaused.reason}).{" "}
+            <button className="btn secondary small" disabled={busy} onClick={() => save({ resumeFollowUps: true, followUpsPaused: null } as Record<string, unknown>, "Follow-ups resumed.")}>
+              Resume now
+            </button>
+          </div>
+        )}
         {newPass && (
           <div style={{ marginTop: 12 }}>
             <div className="notice ok">New temporary password (shown once). The shopkeeper sets their own after logging in.</div>

@@ -7,7 +7,7 @@ import { requireAdminPage } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { istDate, istMonthStart } from "@/lib/hours";
 import { getShop, listFiles } from "@/lib/repo";
-import { customerUsage } from "@/lib/stats";
+import { customerUsage, leadCounts } from "@/lib/stats";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export default async function AdminShopPage({ params }: { params: Promise<{ id: 
   const shop = await getShop(id);
   if (!shop) notFound();
   const now = new Date();
-  const [files, usage] = await Promise.all([listFiles(shop.id), customerUsage(shop.id, istDate(now), istMonthStart(now))]);
+  const [files, usage, leads] = await Promise.all([listFiles(shop.id), customerUsage(shop.id, istDate(now), istMonthStart(now)), leadCounts()]);
 
   const detail: AdminShopDetail = {
     id: shop.id,
@@ -41,6 +41,16 @@ export default async function AdminShopPage({ params }: { params: Promise<{ id: 
     messagingLimit: shop.messaging_limit,
     createdAt: new Date(shop.created_at).toISOString(),
     connectedAt: shop.connected_at ? new Date(shop.connected_at).toISOString() : null,
+    category: shop.category,
+    igUsername: shop.ig_username,
+    igConnected: Boolean(shop.ig_user_id && shop.ig_token_enc),
+    followUpsPaused:
+      shop.followups_paused_until && new Date(shop.followups_paused_until) > now
+        ? { until: new Date(shop.followups_paused_until).toISOString(), reason: shop.followups_paused_reason ?? "" }
+        : null,
+    templateQuality: shop.template_quality,
+    openLeads: leads.get(shop.id)?.open ?? 0,
+    hotLeads: leads.get(shop.id)?.hot ?? 0,
   };
   const rows: UsageRow[] = usage.map((u) => ({
     number: u.wa_number,

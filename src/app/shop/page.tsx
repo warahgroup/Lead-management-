@@ -1,5 +1,9 @@
 import { ShopDashboard } from "@/components/shop/ShopDashboard";
-import type { FileInfo, ShopView, UsageRow } from "@/components/types";
+import type { FileInfo, InstagramView, LeadSettingsView, ShopView, UsageRow } from "@/components/types";
+import { listLeads, bookedDates } from "@/lib/leads/repo";
+import { shopFollowUps } from "@/lib/leads/followups";
+import { toFollowUpView, toLeadView } from "@/lib/leads/view";
+import { aiIsLive } from "@/lib/llm";
 import { requireShopPage } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { istDate, istMonthStart } from "@/lib/hours";
@@ -11,7 +15,20 @@ export const dynamic = "force-dynamic";
 export default async function ShopPage() {
   const shop = await requireShopPage();
   const now = new Date();
-  const [files, usage] = await Promise.all([listFiles(shop.id), customerUsage(shop.id, istDate(now), istMonthStart(now))]);
+  const [files, usage, leads, followUps, booked, liveAi] = await Promise.all([
+    listFiles(shop.id),
+    customerUsage(shop.id, istDate(now), istMonthStart(now)),
+    listLeads(shop.id),
+    shopFollowUps(shop.id, now),
+    bookedDates(shop.id),
+    aiIsLive(),
+  ]);
+  const instagram: InstagramView = {
+    connected: Boolean(shop.ig_user_id && shop.ig_token_enc),
+    username: shop.ig_username,
+    configured: config.useMockInstagram || Boolean(config.igAppId && config.igAppSecret),
+  };
+  const leadSettings: LeadSettingsView = shop.lead_settings;
 
   const view: ShopView = {
     id: shop.id,
@@ -54,6 +71,17 @@ export default async function ShopPage() {
       usage={rows}
       totals={totals}
       demo={config.useMockWhatsapp}
+      leads={leads.map((l) => toLeadView(l, now))}
+      followUps={followUps.map((f) => toFollowUpView(f, now))}
+      bookedDates={booked}
+      leadSettings={leadSettings}
+      instagram={instagram}
+      followUpsPaused={
+        shop.followups_paused_until && new Date(shop.followups_paused_until) > now
+          ? { until: new Date(shop.followups_paused_until).toISOString(), reason: shop.followups_paused_reason ?? "" }
+          : null
+      }
+      liveAi={liveAi}
       meta={{ appId: config.metaAppId ?? null, configId: config.metaConfigId ?? null, graphVersion: config.graphVersion }}
     />
   );

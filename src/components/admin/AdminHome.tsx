@@ -12,6 +12,8 @@ export interface AdminShopRow {
   botEnabled: boolean;
   connected: boolean;
   displayPhone: string | null;
+  igConnected: boolean;
+  openLeads: number;
   quality: string | null;
   repliesToday: number;
   repliesMonth: number;
@@ -29,20 +31,33 @@ export interface AlertRow {
   createdAt: string;
 }
 
+function welcome(c: { name: string; loginId: string; password: string }, loginUrl: string): string {
+  return [
+    `Hi! Your ${c.name} assistant is ready.`,
+    `1. Open ${loginUrl}`,
+    `2. Login ID: ${c.loginId}`,
+    `3. Temporary password: ${c.password} (you'll set your own)`,
+    "4. Fill in your shop details, then press Connect WhatsApp and Connect Instagram.",
+    "Keep your phone with the WhatsApp Business app nearby for step 4.",
+  ].join("\n");
+}
+
 function inr(n: number) {
   return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: n < 100 ? 2 : 0 })}`;
 }
 
-export function AdminHome({ shops, alerts, live }: { shops: AdminShopRow[]; alerts: AlertRow[]; live: boolean }) {
+export function AdminHome({ shops, alerts, live, loginUrl }: { shops: AdminShopRow[]; alerts: AlertRow[]; live: boolean; loginUrl: string }) {
   const [rows, setRows] = useState(shops);
   const [openAlerts, setOpenAlerts] = useState(alerts);
   const [showNew, setShowNew] = useState(shops.length === 0);
   const [name, setName] = useState("");
   const [loginId, setLoginId] = useState("");
   const [owner, setOwner] = useState("");
+  const [category, setCategory] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [created, setCreated] = useState<{ loginId: string; password: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; loginId: string; password: string; approved: boolean; risky: string[] } | null>(null);
+  const [copied, setCopied] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkMsg, setCheckMsg] = useState("");
 
@@ -51,15 +66,23 @@ export function AdminHome({ shops, alerts, live }: { shops: AdminShopRow[]; aler
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ id: string; loginId: string; password: string }>("/api/admin/shops", "POST", { name, loginId, ownerPhone: owner, approve: true });
-      setCreated({ loginId: r.loginId, password: r.password });
+      const r = await api<{ id: string; loginId: string; password: string; approved: boolean; risky: string[] }>("/api/admin/shops", "POST", {
+        name,
+        loginId,
+        ownerPhone: owner,
+        category,
+        approve: true,
+      });
+      setCreated({ name, loginId: r.loginId, password: r.password, approved: r.approved, risky: r.risky });
+      setCopied(false);
       setRows((cur) => [
-        { id: r.id, name, loginId: r.loginId, approved: true, botEnabled: true, connected: false, displayPhone: null, quality: null, repliesToday: 0, repliesMonth: 0, tokensMonth: 0, costInrMonth: 0, chargeInrMonth: 0, customers: 0 },
+        { id: r.id, name, loginId: r.loginId, approved: r.approved, botEnabled: true, connected: false, displayPhone: null, igConnected: false, openLeads: 0, quality: null, repliesToday: 0, repliesMonth: 0, tokensMonth: 0, costInrMonth: 0, chargeInrMonth: 0, customers: 0 },
         ...cur,
       ]);
       setName("");
       setLoginId("");
       setOwner("");
+      setCategory("");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -143,7 +166,7 @@ export function AdminHome({ shops, alerts, live }: { shops: AdminShopRow[]; aler
           <h2 style={{ margin: 0 }}>Shops</h2>
           <span className="spacer" />
           {live && <button className="btn secondary small" onClick={checkHealth} disabled={checking}>{checking ? "Checking…" : "Check number health"}</button>}
-          <button className="btn small" onClick={() => { setShowNew(!showNew); setCreated(null); }}>{showNew ? "Close" : "+ New shop"}</button>
+          <button className="btn small" onClick={() => { setShowNew(!showNew); setCreated(null); }}>{showNew ? "Close" : "+ Add a business"}</button>
         </div>
         {checkMsg && <p className="small muted" style={{ marginTop: 8 }}>{checkMsg}</p>}
 
@@ -151,13 +174,25 @@ export function AdminHome({ shops, alerts, live }: { shops: AdminShopRow[]; aler
           <div className="qa-item" style={{ marginTop: 14 }}>
             {created ? (
               <div>
-                <div className="notice ok">Shop created. Send these to the shopkeeper. The password is shown only once; they&apos;ll set their own when they first log in.</div>
-                <label>Login ID</label>
-                <div className="secret">{created.loginId}</div>
-                <label>Temporary password</label>
-                <div className="secret">{created.password}</div>
+                {created.approved ? (
+                  <div className="notice ok">Login made. Send the welcome message below to the shopkeeper. The password is shown only once; they set their own when they first log in.</div>
+                ) : (
+                  <div className="notice warn">
+                    Login made but not approved: this shop sells {created.risky.join(", ")}, which can get a WhatsApp number restricted. Check what they sell, then approve them in the list if it&apos;s fine.
+                  </div>
+                )}
+                <label>Welcome message</label>
+                <div className="secret" style={{ whiteSpace: "pre-wrap", fontSize: "0.95rem" }}>{welcome(created, loginUrl)}</div>
                 <div className="row" style={{ marginTop: 12 }}>
-                  <button className="btn secondary small" onClick={() => navigator.clipboard?.writeText(`Login ID: ${created.loginId}\nPassword: ${created.password}`)}>Copy both</button>
+                  <button
+                    className="btn secondary small"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(welcome(created, loginUrl));
+                      setCopied(true);
+                    }}
+                  >
+                    {copied ? "Copied" : "Copy message"}
+                  </button>
                   <button className="btn small" onClick={() => setCreated(null)}>Add another</button>
                 </div>
               </div>
@@ -167,6 +202,8 @@ export function AdminHome({ shops, alerts, live }: { shops: AdminShopRow[]; aler
                 <input id="sn" type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
                 <label htmlFor="sl">Login ID <span className="hint">Small letters, numbers, dots or dashes. Example: murugan-flowers</span></label>
                 <input id="sl" type="text" value={loginId} onChange={(e) => setLoginId(e.target.value.toLowerCase())} autoCapitalize="none" maxLength={40} required />
+                <label htmlFor="sc">What do they sell? <span className="hint">Example: flower decoration, sarees, bakery. Shops selling alcohol, tobacco, betting or similar wait for your check.</span></label>
+                <input id="sc" type="text" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={120} />
                 <label htmlFor="so">Shopkeeper&apos;s WhatsApp number <span className="hint">For alerts and the evening summary. They can change it later.</span></label>
                 <input id="so" type="tel" value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={20} placeholder="98765 43210" />
                 <div style={{ marginTop: 14 }}>
@@ -186,6 +223,8 @@ export function AdminHome({ shops, alerts, live }: { shops: AdminShopRow[]; aler
                 <tr>
                   <th>Shop</th>
                   <th>WhatsApp</th>
+                  <th className="hide-sm">Instagram</th>
+                  <th className="num">Open leads</th>
                   <th>Approved</th>
                   <th>Bot</th>
                   <th className="num">Today</th>
@@ -205,6 +244,8 @@ export function AdminHome({ shops, alerts, live }: { shops: AdminShopRow[]; aler
                       {r.connected ? <span className="badge on">{r.displayPhone ?? "Connected"}</span> : <span className="badge">Not connected</span>}
                       {r.quality && r.quality !== "GREEN" && <div><span className="badge warn">{r.quality}</span></div>}
                     </td>
+                    <td className="hide-sm">{r.igConnected ? <span className="badge ig">Connected</span> : <span className="badge">No</span>}</td>
+                    <td className="num">{r.openLeads}</td>
                     <td>
                       <label className="toggle">
                         <input type="checkbox" checked={r.approved} onChange={(e) => patch(r.id, { approved: e.target.checked })} aria-label={`Approve ${r.name}`} />

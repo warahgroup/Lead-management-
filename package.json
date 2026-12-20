@@ -1,8 +1,8 @@
 {
-  "name": "whatsapp-automation",
+  "name": "lead-management",
   "version": "0.1.0",
   "private": true,
-  "description": "WhatsApp auto-reply bot for shops: shop dashboard, admin page, Meta Cloud API, Claude replies.",
+  "description": "Lead management for shops: WhatsApp and Instagram enquiries become lead cards, qualified and followed up inside Meta's rules.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,7 +10,8 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx scripts/migrate.ts",
-    "hash-password": "tsx scripts/hash-password.ts"
+    "hash-password": "tsx scripts/hash-password.ts",
+    "demo:leads": "tsx scripts/demo-leads.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

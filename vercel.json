@@ -1,8 +1,24 @@
 {
   "crons": [
-    { "path": "/api/cron/health", "schedule": "30 3 * * *" },
-    { "path": "/api/cron/summary", "schedule": "0 15 * * *" },
-    { "path": "/api/cron/cleanup", "schedule": "30 21 * * *" },
-    { "path": "/api/cron/statements", "schedule": "0 1 1 * *" }
+    {
+      "path": "/api/cron/followups",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/health",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/summary",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/cleanup",
+      "schedule": "30 21 * * *"
+    },
+    {
+      "path": "/api/cron/statements",
+      "schedule": "0 1 1 * *"
+    }
   ]
 }

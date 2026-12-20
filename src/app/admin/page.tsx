@@ -4,7 +4,7 @@ import { requireAdminPage } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { istDate, istMonthStart } from "@/lib/hours";
 import { getSettings, listShops } from "@/lib/repo";
-import { openAlerts, shopTotals } from "@/lib/stats";
+import { leadCounts, openAlerts, shopTotals } from "@/lib/stats";
 import { MARKUP } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
@@ -12,11 +12,12 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   await requireAdminPage();
   const now = new Date();
-  const [shops, totals, alerts, settings] = await Promise.all([
+  const [shops, totals, alerts, settings, leads] = await Promise.all([
     listShops(),
     shopTotals(istDate(now), istMonthStart(now)),
     openAlerts(),
     getSettings(),
+    leadCounts(),
   ]);
   const rows: AdminShopRow[] = shops.map((s) => {
     const t = totals.get(s.id);
@@ -29,6 +30,8 @@ export default async function AdminPage() {
       botEnabled: s.bot_enabled,
       connected: Boolean(s.phone_number_id && s.access_token_enc),
       displayPhone: s.display_phone,
+      igConnected: Boolean(s.ig_user_id && s.ig_token_enc),
+      openLeads: leads.get(s.id)?.open ?? 0,
       quality: s.quality_rating,
       repliesToday: t?.replies_today ?? 0,
       repliesMonth: t?.replies_month ?? 0,
@@ -48,7 +51,7 @@ export default async function AdminPage() {
   return (
     <main className="page">
       <AdminNav active="shops" />
-      <AdminHome shops={rows} alerts={alertRows} live={!config.useMockWhatsapp} />
+      <AdminHome shops={rows} alerts={alertRows} live={!config.useMockWhatsapp} loginUrl={`${config.appUrl.replace(/\/$/, "")}/login`} />
     </main>
   );
 }

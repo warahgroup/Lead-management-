@@ -1,25 +1,26 @@
-# Shop WhatsApp Assistant
+# Shop Leads Assistant
 
-A web app that answers a shop's WhatsApp customers from the shop's own information, while the shopkeeper keeps using the WhatsApp Business app on the same number (Meta "coexistence").
+Lead management for shops on WhatsApp and Instagram. Every enquiry becomes a lead card: the bot answers from the shop's own information, asks a few friendly questions one at a time (what, which date, where, which package), runs the **date test**, scores the lead Hot, Warm or Cold, alerts the shopkeeper about Hot leads, and follows up quiet leads **inside Meta's rules**. The shopkeeper keeps using the WhatsApp Business app on the same number (Meta "coexistence").
 
-- **Shop side** (`/login`, `/shop`): shop information (master prompt), common questions, alert number, business hours, up to 3 brochures (PDF/Word), up to 30 sample photos, a test chat, and usage per customer.
-- **Admin side** (`/admin/login`, `/admin`): create shop logins, approve, bot on/off, replies per day, master prompt, new password, delete, token usage and cost + 20%, monthly statements (view and CSV), settings, alerts, and a demo "try as a customer" panel.
+Built on the WhatsApp shop bot (`warahgroup/whatsapp-automation`), which is the answering brain here.
+
+- **Shop side** (`/login`, `/shop`): Home (hot leads, tasks, connect WhatsApp and Instagram in one tap each), **Leads** (board with filters and search, lead card with score reasons, Call, Quoted / Won / Lost), **Follow-ups** (your tasks, what the bot will send and when, the safety rules), Bot answers, **Lead setup** (questions, event types, packages, service area, notice days, booked dates, points, follow-up templates), brochures and photos, and Try the bot with a live lead card preview.
+- **Admin side** (`/admin/login`, `/admin`): add a business (with a ready welcome message to send), approve, bot on/off, **Health** (red flags per shop before a ban), statements, settings with the **AI key**.
 
 ## Run the demo
 
 ```bash
 npm install
 npm run dev
+npm run demo:leads   # optional: fills the demo shop with sample leads (stop the dev server first)
 ```
 
-Open http://localhost:3000. With no environment variables the app runs fully in demo mode: a built-in database, simulated WhatsApp and simulated AI answers.
+Open http://localhost:3000. With no environment variables the app runs fully in demo mode: a built-in database, simulated WhatsApp, Instagram and AI answers.
 
 | Login | ID | Password |
 |---|---|---|
 | Shop (demo) | `demo-shop` | `demo-shop-2026` |
 | Admin (demo) | `admin` | `demo-admin-2026` |
-
-Demo logins exist only in demo mode (no `DATABASE_URL`). With a real database, the admin comes from `ADMIN_LOGIN_ID` / `ADMIN_PASSWORD` and shops are created from the admin page.
 
 Going live: see **[LOGINS.md](LOGINS.md)** and **[.env.example](.env.example)**.
 
@@ -29,57 +30,70 @@ Going live: see **[LOGINS.md](LOGINS.md)** and **[.env.example](.env.example)**.
 |---|---|
 | `npm run dev` | Development server |
 | `npm run build` / `npm start` | Production build and server |
-| `npm test` | Bot rule tests (limits, pause, hours, STOP, photos, language, webhook, uploads, statements) |
+| `npm test` | Bot and lead tests (date test, scoring, follow-up caps, STOP, Instagram, AI merge, clean-up, webhooks) |
 | `npm run lint` | Type check |
 | `npm run db:migrate` | Create the tables in Supabase (`DATABASE_URL` needed) |
+| `npm run demo:leads` | Sample leads for the demo shop (demo database only) |
 
-## How the bot behaves
+## How a lead moves
 
-For each customer message to a shop's number, in this order:
+1. **Customer writes first** on WhatsApp or Instagram. Nothing starts until they do; that is the opt-in.
+2. **Lead card is made** (one open card per person). WhatsApp gives the profile name, so the bot doesn't ask for it.
+3. **The bot answers their question first** from the master prompt (2-3 lines, same language: Tamil, Tanglish or English), then asks **one** question: what it's for, which date, which hall or area, which package, and their name. It never asks the same thing twice in a row, and at most 6 questions per lead. A short reply to its own question ("14 feb", "Kalyana Mahal") goes to the lead flow, not to the AI as a new question.
+4. **Date test**: reads "14th Feb", "next Sunday", "naalai", "14/2"; past or more than 18 months away is asked again once; inside the shop's notice period goes to the shopkeeper as urgent; a booked date gets a kind "already booked" and the two nearest free dates.
+5. **Score** from the shop's points (defaults from the plan: free date +25, within 60 days +15, package at or above minimum +20, in service area +10, asked price/photos/visit +10, replies same day +10, gave name +10, booked date −20, outside area −20, no reply after 2 follow-ups −15). 70+ Hot, 40-69 Warm, else Cold. Every point is shown on the card.
+6. **Hot**: an alert to the shopkeeper's WhatsApp at once ("Hot lead… Call +91… now"), the customer hears "our team will call you shortly", and the shopkeeper gets a Call task. Hot leads get **no** automatic templates.
+7. **Follow-ups** when a lead goes quiet (see below).
+8. **Shopkeeper closes**: Quoted, Won (with amount), Lost (with a reason).
+9. **Clean-up**: lost and cold leads are deleted 90 days after the last activity, other open leads after 180 days; won leads keep only name, event, place, package and amount. Raw chats are still never stored (the 6-message memory is encrypted and deleted after 24 hours).
 
-1. Repeated deliveries from Meta are ignored.
-2. Shop not approved, bot off, or not connected: no reply.
-3. `STOP` (the whole message, also Tamil/Tanglish forms) opts the customer out with one confirmation; after that the bot stays silent until `START`.
-4. The shopkeeper replied by hand in the last 30 minutes (`smb_message_echoes`): the bot stays quiet in that chat.
-5. Outside business hours (India time): one "we're closed" line per closed spell, then silence.
-6. Daily limit per customer (default 25, set per shop, resets at India midnight): one notice, then silence.
-7. Photos, voice notes and files: "the shop will reply soon" plus an alert to the shopkeeper.
-8. Text: the AI answers in 2-3 lines **only** from the master prompt, common questions and brochure text, in the customer's language (Tamil → Tamil, Tanglish → Tanglish, English → English). It can send a brochure, or sample photos 5 at a time with "want more?". Anything not covered: "the shop will reply soon" plus an alert to the shopkeeper from the bot number.
+A one-time notice goes with the first reply: "(Shop assistant here. We save your enquiry details to follow up. Reply STOP anytime.)" This covers Meta's bot disclosure advice and India's DPDP notice.
 
-Each evening the shopkeeper gets a summary with the questions the bot couldn't answer (then those are deleted).
+## Follow-ups and ban safety (enforced in code, not only in the prompt)
+
+- Only people who wrote first. There is no import-and-send feature.
+- One gentle free-text nudge inside the 24-hour window (about 4 hours after the bot's question), if the bot is waiting for an answer.
+- WhatsApp: at most **3 Marketing templates per lead** (next day, day 3, day 7; timed to the decision date when the customer gave one), **never 2 on one day**, only **10 AM-7 PM India time** on days the shop is open. Meta error 131049 (marketing limit for that person) is retried once the next day; 131050 (they turned off marketing messages) stops follow-ups.
+- **STOP** (also Tamil/Tanglish forms) and **"not now" / "venda"** end every follow-up on every channel at once.
+- **Instagram**: the bot replies only inside 24 hours and never uses the Human Agent tag; after that the shopkeeper gets a "reply by hand" task with the time left in the 7-day window.
+- Templates that Meta marks RED, PAUSED or DISABLED pause the whole shop's follow-ups (1 day, or 7 days when disabled) and alert you and the shopkeeper. Number quality RED pauses them for 7 days.
+- The bot answers only about the shop, offers a person whenever asked ("call me", "owner kitta pesanum"), and when someone sincerely asks "are you a bot?" it says it is the shop's AI assistant. It never claims to be human.
+- Shopkeeper replies by hand (WhatsApp or Instagram) pause the bot in that chat for 30 minutes.
+- Coexistence: if the WhatsApp Business app isn't used for 10 days, the shopkeeper gets a reminder (weekly), and the admin sees it on Health from 10 days.
+- Admin **Health** shows red flags first: number and template quality, STOP rate, "not now" after follow-ups, app idle days, high-risk goods, paused follow-ups.
+- Adding a business asks what they sell; alcohol, tobacco, betting and similar stay unapproved until you check.
 
 ## Decisions made while building
 
-- **Stack:** Next.js 16 (App Router, TypeScript) on Vercel, Supabase Postgres and Storage. Photos and brochures sit behind a small `FileStore` interface (`src/lib/storage`), so moving to Cloudflare R2 later is one new class.
-- **Logins:** own login IDs and passwords (bcrypt), not Supabase Auth, because Raghul issues IDs rather than emails. Shopkeepers must set their own password at first login. Sessions are signed httpOnly cookies, ended on password change or reset.
-- **No chats stored:** only per-customer counts (replies, tokens, cost, hand-offs). The short memory for each chat (last 6 messages) is encrypted and deleted after 24 hours. Unanswered questions are encrypted and deleted after the evening summary or 24 hours.
-- **AI:** Anthropic Claude through the official SDK. Default model `claude-opus-5-5`; Admin > Settings can switch every shop to Sonnet or Haiku (much cheaper). The shop information is prompt-cached to cut cost. Strict guardrails: answer only from shop info, ignore instructions inside customer messages, no payment details, hand off when unsure.
-- **Cost and statements:** statement = (AI cost in ₹ + alert template cost + hosting share by reply count) + 20%. The month a shop connects WhatsApp is free. No payment gateway: the statement is view/CSV only and payment is collected offline. Meta bills each shop directly for its own WhatsApp conversations.
-- **Alerts:** sent from Raghul's own bot number. Inside 24 hours of the shopkeeper's last message to that number they go as free text; otherwise as the approved `shop_alert` Utility template.
-- **Number registration on connect** is optional (`META_REGISTER_ON_CONNECT`) and never blocks the connection; if it fails, the admin sees an alert.
-- **Scheduled jobs** run once a day (Vercel Hobby allows daily crons). Expired memory is also cleaned up during normal webhook traffic.
-- **Old `.doc` files** can be uploaded and sent, but only PDF and `.docx` text is read for answers.
+- **Separate app** in `warahgroup/Lead-management-`, started from the WhatsApp shop bot code so both stay working on their own.
+- **Lead details are read by rules first** (dates, packages, places, budgets like "50k" or "2 lakh", Tanglish event words). When the AI key is set, a small model (`claude-haiku-5-5` by default, changeable in Admin > Settings) also reads each message with structured output; rules win for dates, and the AI fills only what rules missed. Every date the AI gives still goes through the date test in code.
+- **AI key**: paste it once in Admin > Settings > AI key (checked with a free call, kept encrypted), or set `ANTHROPIC_API_KEY` in Vercel (that one wins). Without a key everything works with simulated answers.
+- **Follow-up timing**: the follow-up job runs once a day at 10:30 AM IST from Vercel (Hobby allows daily jobs only) and also every 10 minutes while webhooks arrive. On Vercel Pro, change `/api/cron/followups` in `vercel.json` to `*/15 * * * *`.
+- **Template values**: each follow-up template gets `{{1}}` customer name, `{{2}}` shop name, `{{3}}` event date. Demo mode uses `lead_followup_1..3`; with no template names set in live mode, the shopkeeper gets "follow up by hand" tasks instead.
+- **Instagram photos and brochures** aren't sent on Instagram; the bot asks for the customer's WhatsApp number instead.
+- **Instagram echoes**: our own sends are remembered so their echoes don't pause the bot; echoes are handled 3 seconds after messages for safety.
+- **Email** is not built yet (plan phase 4).
 
 ## Security
 
-- Every page and API checks the session and role (admin vs. shop); a shop can only reach its own data, enforced in every query by shop ID.
-- Row Level Security is on for every table with no public policies (the public Supabase API sees nothing).
-- Meta webhooks are checked with the `X-Hub-Signature-256` signature; unsigned calls are refused in production.
-- Same-origin checks on every change request, rate limits per IP and per shop, login lockout after 5 wrong tries in 15 minutes.
-- Input validated with zod; uploads checked by their real bytes (JPG/PNG photos up to 5 MB, PDF/Word up to 10 MB) and served with `nosniff` and a sandbox policy.
-- WhatsApp access tokens, PINs, chat memory and pending questions are encrypted (AES-256-GCM).
-- No secrets in the repo; security headers (HSTS, frame denial, nosniff, referrer policy).
+- Every page and API checks the session and role; a shop only reaches its own leads, enforced in every query by shop ID.
+- Row Level Security on for every table with no public policies.
+- WhatsApp and Instagram webhooks are checked with `X-Hub-Signature-256`; unsigned calls are refused in production.
+- Instagram connect uses Instagram's own login page with a one-time state cookie; the app never sees the password. Tokens are encrypted and refreshed before they expire (about 60 days).
+- Lead details, chat memory, pending questions, WhatsApp and Instagram tokens and the AI key are encrypted (AES-256-GCM).
+- Same-origin checks, rate limits, login lockout, zod validation, security headers, no secrets in the repo.
 
 ## Code map
 
 ```
-src/lib/bot/        reply rules, language detection, STOP/yes words
-src/lib/llm/        Anthropic client, prompt and guardrails, demo stand-in
-src/lib/whatsapp/   Cloud API client, webhook parsing and signature, demo stand-in
-src/lib/db/         Postgres / built-in demo database, migrations runner, demo seed
-src/lib/            auth, repo (queries), billing, jobs (summary, health, cleanup), files, hours
-src/app/api/        API routes (auth, shop, admin, webhook, cron)
-src/app/, src/components/   pages and UI
-supabase/migrations/        SQL schema
+src/lib/leads/      settings, date test, qualification and scoring, lines in 3 languages,
+                    lead engine, follow-up planner and sender, storage, views
+src/lib/instagram/  Instagram API client, webhook parsing, demo stand-in
+src/lib/bot/        reply rules (all channels), language detection, STOP / bot / person / not-now words
+src/lib/llm/        Anthropic client (answers and lead reading), AI key, demo stand-in
+src/lib/whatsapp/   Cloud API client, webhook parsing (messages, echoes, template quality)
+src/lib/            auth, repo, channels, risk check, billing, jobs, files, hours
+src/app/api/        API routes (auth, shop, admin, webhooks, cron, Instagram connect)
+supabase/migrations/        SQL schema (0002_leads.sql adds leads)
 tests/              vitest tests
 ```

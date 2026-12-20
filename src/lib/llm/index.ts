@@ -62,6 +62,11 @@ export async function getLlm(): Promise<LlmClient> {
   return g.__llm.client;
 }
 
+export async function aiIsLive(): Promise<boolean> {
+  if (g.__llmOverride) return !(g.__llmOverride instanceof MockLlm);
+  return Boolean(await activeAiKey());
+}
+
 export function setLlmForTests(llm: LlmClient | undefined): void {
   g.__llmOverride = llm;
 }

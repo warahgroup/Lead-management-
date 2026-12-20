@@ -81,6 +81,7 @@ const EVENT_SYNONYMS: [RegExp, string][] = [
 ];
 
 const PLACE_WORDS = /\b([a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*){0,2}\s+(?:mahal|mandapam|mandabam|marriage hall|kalyana mandapam|hall|hotel|resort|temple|kovil|church|mosque|convention centre|convention center|auditorium|garden))\b/i;
+const HALL_WORDS = /\b(mahal|mandapam|mandabam|hall|hotel|resort|temple|kovil|church|mosque|auditorium|garden|convention)\b/i;
 const NOT_AN_ANSWER = /^(ok|okay|k|yes|no|yeah|sari|seri|hmm+|hi|hello|thanks?|thank you|nandri|why|what|enna|illa|ama|aama|sure|fine)$/i;
 
 function titleCase(s: string): string {
@@ -149,7 +150,11 @@ export function extractByRules(text: string, state: LeadState, settings: LeadSet
     }
   }
   const pm = PLACE_WORDS.exec(t);
-  if (pm) out.place = titleCase(pm[1].replace(/^(at|in|near|the)\s+/i, ""));
+  if (pm) {
+    const hall = titleCase(pm[1].replace(/^(at|in|near|the)\s+/i, ""));
+    // "Sri Kalyana Mahal, Thanjavur": keep the area too, so the area check works.
+    out.place = out.place && !hall.toLowerCase().includes(out.place.toLowerCase()) ? `${hall}, ${out.place}` : hall;
+  }
   if (!out.place && asked === "place" && !out.eventDate && !out.eventType) {
     const answer = t.replace(/^(at|in|near|the|hall|area)\s+/i, "").replace(/[.!?]+$/, "").trim();
     if (answer.length >= 2 && answer.length <= 60 && /[a-z\u0B80-\u0BFF]/i.test(answer) && !NOT_AN_ANSWER.test(answer)) {
@@ -262,7 +267,8 @@ export function scoreLead(s: LeadState, settings: LeadSettings, now: Date): Scor
   if (s.details.place) {
     if (settings.serviceArea.length === 0) add("inArea", `Place: ${s.details.place}`);
     else if (inServiceArea(s.details.place, settings)) add("inArea", `${s.details.place} is in your area`);
-    else add("outsideArea", `${s.details.place} may be outside your area`);
+    // A hall name alone doesn't say the town, so it neither adds nor takes away points.
+    else if (!HALL_WORDS.test(s.details.place)) add("outsideArea", `${s.details.place} may be outside your area`);
   }
   if (s.signals.askedPrice) add("askedPrice", "Asked for price, photos or a visit");
   if (s.signals.repliedSameDay) add("repliedSameDay", "Replies the same day");
@@ -378,4 +384,25 @@ export function qualifyTurn(
   }
   state.details.summary = buildSummary(state, now);
   return { state, texts: parts.length ? [parts.join(" ")] : [], becameHot, rush, dateChecked };
+}
+
+/**
+ * True when a message reads as the answer to the bot's own lead question
+ * ("14 feb", "Kalyana Mahal"), so it goes to the lead flow and not to the AI
+ * as a new question.
+ */
+export function looksLikeAnswer(text: string, state: LeadState, settings: LeadSettings, now: Date): boolean {
+  const asked = state.lastAsked;
+  if (!asked) return false;
+  const ex = extractByRules(text, state, settings, now);
+  const filled =
+    (asked === "event_type" && ex.eventType) ||
+    (asked === "event_date" && ex.eventDate) ||
+    (asked === "decide_by" && (ex.decideBy || ex.eventDate)) ||
+    (asked === "place" && ex.place) ||
+    (asked === "package" && (ex.package || ex.budget)) ||
+    (asked === "name" && ex.name);
+  if (filled) return true;
+  // Short replies with no question in them are answers too (the AI reads them when its key is set).
+  return !/[?]/.test(text) && text.split(/\s+/).length <= 4 && !/\b(price|rate|evlo|photo|sample|brochure|address|timing)/i.test(text);
 }
