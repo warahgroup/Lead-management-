@@ -91,6 +91,12 @@ export function ShopDashboard(props: {
         </div>
       </div>
 
+      {props.demo && (
+        <div className="notice warn">
+          Demo: messages are simulated, nothing reaches real customers, and the sample data resets from time to time.
+        </div>
+      )}
+
       {!shop.approved && (
         <div className="notice warn">
           Your shop is waiting for approval. You can set up your bot answers, brochures and photos now, and connect WhatsApp and Instagram once it&apos;s approved.

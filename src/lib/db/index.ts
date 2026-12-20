@@ -84,6 +84,21 @@ async function init(): Promise<Db> {
   await runMigrations(db);
   const { ensureSeed } = await import("./seed");
   await ensureSeed(db);
+  // The public demo starts with a fresh database on each server start: give it sample leads.
+  if (config.publicDemo) {
+    const has = await db.query<{ n: number }>("select count(*)::int as n from leads");
+    if ((has.rows[0]?.n ?? 0) === 0) {
+      holder.override = db; // the sample code reads the database through getDb()
+      try {
+        const { seedSampleLeads } = await import("./sampleLeads");
+        await seedSampleLeads(db);
+      } catch (err) {
+        console.error("Sample leads failed:", (err as Error).message);
+      } finally {
+        holder.override = undefined;
+      }
+    }
+  }
   return db;
 }
 

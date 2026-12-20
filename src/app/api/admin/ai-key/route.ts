@@ -16,6 +16,7 @@ export async function PUT(req: NextRequest) {
     rateLimit(`ai-key:${admin.sub}`, 10, 10 * 60 * 1000);
     const body = await readJson(req, z.object({ key: z.string().trim().min(20, "Paste the whole key.").max(300).regex(/^sk-ant-[A-Za-z0-9_-]+$/, "Anthropic keys start with sk-ant-.") }));
     if (config.anthropicApiKey) throw new HttpError(409, "The key is set in the hosting settings (ANTHROPIC_API_KEY). Change it there.");
+    if (config.publicDemo) throw new HttpError(403, "This is the public demo: anyone with the demo login could use your key. Add the key after the real database is connected.");
     const problem = await checkAnthropicKey(body.key, (await getSettings()).model);
     if (problem) throw new HttpError(400, problem);
     await saveAiKey(body.key);

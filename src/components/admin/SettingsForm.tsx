@@ -8,6 +8,7 @@ export function SettingsForm(props: {
   models: { id: string; label: string }[];
   status: { label: string; ok: boolean; note: string }[];
   ai: { source: "env" | "saved" | "none"; last4: string | null };
+  publicDemo: boolean;
 }) {
   const [model, setModel] = useState(props.settings.model);
   const [leadModel, setLeadModel] = useState(props.settings.leadModel);
@@ -108,7 +109,11 @@ export function SettingsForm(props: {
           The key from console.anthropic.com (API keys). It&apos;s checked, then kept encrypted. Until it&apos;s added, the bot gives simulated answers from each shop&apos;s information, so everything else can be tried.
         </p>
         {aiMsg && <div className={`notice ${aiMsg.kind}`}>{aiMsg.text}</div>}
-        {ai.source === "env" ? (
+        {props.publicDemo && ai.source !== "env" ? (
+          <div className="notice warn" style={{ marginBottom: 0 }}>
+            This is the public demo, so the key box is off: anyone with the demo login could use your key. It opens once the real database is connected.
+          </div>
+        ) : ai.source === "env" ? (
           <div className="row">
             <span className="small muted">Set in the hosting settings (ANTHROPIC_API_KEY). Change it there.</span>
             <button className="btn secondary small" onClick={testKey} disabled={aiBusy}>Test the key</button>

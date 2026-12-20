@@ -25,7 +25,7 @@ export default async function AdminSettingsPage() {
   return (
     <main className="page">
       <AdminNav active="settings" />
-      <SettingsForm settings={settings} models={MODEL_CHOICES} status={status} ai={ai} />
+      <SettingsForm settings={settings} models={MODEL_CHOICES} status={status} ai={ai} publicDemo={config.publicDemo} />
     </main>
   );
 }

@@ -18,7 +18,12 @@ export const config = {
     return env("DATABASE_URL");
   },
   get pgliteDir(): string {
-    return env("PGLITE_DIR") ?? ".data/pglite";
+    // Vercel's disk is read-only except /tmp, so the public demo keeps its data there (it resets).
+    return env("PGLITE_DIR") ?? (process.env.VERCEL ? "/tmp/pglite" : ".data/pglite");
+  },
+  /** The demo running on a public address: anyone can open it, so keep real keys out of it. */
+  get publicDemo(): boolean {
+    return config.demo && config.isProduction && !config.appUrl.startsWith("http://localhost");
   },
 
   // Security
@@ -41,7 +46,7 @@ export const config = {
     return env("CRON_SECRET");
   },
   get appUrl(): string {
-    return env("APP_URL") ?? "http://localhost:3000";
+    return env("APP_URL") ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
   },
 
   // Admin login (first admin is created from these if no admin exists yet)
@@ -126,7 +131,7 @@ export const config = {
     return env("SUPABASE_BUCKET") ?? "shop-files";
   },
   get localStorageDir(): string {
-    return env("LOCAL_STORAGE_DIR") ?? ".data/files";
+    return env("LOCAL_STORAGE_DIR") ?? (process.env.VERCEL ? "/tmp/files" : ".data/files");
   },
 };
 
