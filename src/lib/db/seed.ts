@@ -8,6 +8,9 @@ export const DEMO = {
   admin: { loginId: "admin", password: "demo-admin-2026" },
   shop: { loginId: "demo-shop", password: "demo-shop-2026" },
   shopPhoneNumberId: "demo-phone-number-id",
+  // Fixed ids, so a demo login made on one server copy still works on another.
+  adminId: "00000000-0000-4000-8000-00000000a001",
+  shopId: "00000000-0000-4000-8000-00000000b001",
 };
 
 export const DEMO_MASTER_PROMPT = `Shop: Sri Murugan Flower Decorations, Thanjavur.
@@ -32,7 +35,8 @@ export async function ensureSeed(db: Db): Promise<void> {
   if (!config.demo) return;
 
   if (!hasAdmin && !config.adminLoginId) {
-    await db.query("insert into admins (login_id, password_hash) values ($1, $2) on conflict do nothing", [
+    await db.query("insert into admins (id, login_id, password_hash) values ($1, $2, $3) on conflict do nothing", [
+      DEMO.adminId,
       DEMO.admin.loginId,
       await hashPassword(DEMO.admin.password),
     ]);
@@ -41,9 +45,9 @@ export async function ensureSeed(db: Db): Promise<void> {
   const shop = await db.query("select id from shops where login_id = $1", [DEMO.shop.loginId]);
   if (shop.rows.length === 0) {
     await db.query(
-      `insert into shops (name, login_id, password_hash, must_change_password, status, bot_enabled, owner_phone,
+      `insert into shops (id, name, login_id, password_hash, must_change_password, status, bot_enabled, owner_phone,
          master_prompt, qa, daily_limit, business_hours, waba_id, phone_number_id, display_phone, access_token_enc, connected_at, approved_at)
-       values ($1, $2, $3, false, 'approved', true, $4, $5, $6, 25, $7, 'demo-waba', $8, '+91 90000 00000', $9, now(), now())`,
+       values ($10, $1, $2, $3, false, 'approved', true, $4, $5, $6, 25, $7, 'demo-waba', $8, '+91 90000 00000', $9, now(), now())`,
       [
         "Sri Murugan Flower Decorations",
         DEMO.shop.loginId,
@@ -57,6 +61,7 @@ export async function ensureSeed(db: Db): Promise<void> {
         JSON.stringify(defaultBusinessHours()),
         DEMO.shopPhoneNumberId,
         encrypt("mock-token"),
+        DEMO.shopId,
       ],
     );
   }

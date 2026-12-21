@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/LoginForm";
-import { getSession } from "@/lib/auth";
+import { getShopSession } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { DEMO } from "@/lib/db/seed";
 
 export const dynamic = "force-dynamic";
 
 export default async function ShopLogin() {
-  const s = await getSession();
-  if (s?.role === "shop") redirect("/shop");
+  // Check the shop in the database, not only the cookie, so an old cookie can't bounce between here and /shop.
+  if (await getShopSession()) redirect("/shop");
   return (
     <main className="center">
       <div className="card narrow" style={{ width: "100%" }}>
